@@ -59,11 +59,16 @@ export function MentionTextarea({
   }, [frequencyId]);
 
   // Contract search: Query candidates dynamically using searchMentionCandidates
+  // For Private Frequencies, strictly restrict suggestions to active members of that Frequency (TC-20)
   useEffect(() => {
     let active = true;
     if (showSuggestions) {
+      if (frequencyId && isPrivateFrequency) {
+        // Already loaded strictly from fetchFrequencyMentionableMembers(frequencyId)
+        return;
+      }
       searchMentionCandidates(mentionQuery, frequencyId || null).then((candidates) => {
-        if (active && candidates.length > 0) {
+        if (active) {
           setMembers(candidates);
         }
       });
@@ -71,7 +76,7 @@ export function MentionTextarea({
     return () => {
       active = false;
     };
-  }, [mentionQuery, showSuggestions, frequencyId]);
+  }, [mentionQuery, showSuggestions, frequencyId, isPrivateFrequency]);
 
   // Handle textarea text changes and detect '@'
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {

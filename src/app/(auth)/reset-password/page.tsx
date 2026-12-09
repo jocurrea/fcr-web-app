@@ -7,6 +7,9 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { validatePassword } from "@/lib/validation/password-rules";
 
+const EXPIRED_LINK_MESSAGE =
+  "This reset link has expired or has already been used. Please request a new password reset link.";
+
 export default function ResetPasswordPage() {
   const router = useRouter();
   const [password, setPassword] = useState("");
@@ -14,46 +17,101 @@ export default function ResetPasswordPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isCheckingLink, setIsCheckingLink] = useState(true);
+  const [isLinkInvalid, setIsLinkInvalid] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    let isMounted = true;
 
-    // Handle hash fragments from Supabase recovery redirect
-    const hash = window.location.hash;
-    if (hash && hash.includes("access_token")) {
+    async function validateRecoveryLink() {
+      const hash = window.location.hash || "";
       const hashParams = new URLSearchParams(hash.replace(/^#/, ""));
+      const searchParams = new URLSearchParams(window.location.search);
+
+      const urlError =
+        searchParams.get("error") ||
+        hashParams.get("error") ||
+        searchParams.get("error_code") ||
+        hashParams.get("error_code") ||
+        searchParams.get("error_description") ||
+        hashParams.get("error_description");
+
+      if (urlError) {
+        if (isMounted) {
+          setIsLinkInvalid(true);
+          setIsCheckingLink(false);
+        }
+        return;
+      }
+
       const accessToken = hashParams.get("access_token");
       const refreshToken = hashParams.get("refresh_token");
-      if (accessToken && refreshToken) {
-        supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
-        }).catch((err) => {
-          console.warn("Session set notice:", err);
-        });
+      const code = searchParams.get("code");
+
+      try {
+        if (accessToken && refreshToken) {
+          const { error: sessionErr } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (sessionErr) {
+            if (isMounted) {
+              setIsLinkInvalid(true);
+              setIsCheckingLink(false);
+            }
+            return;
+          }
+        } else if (code) {
+          const { error: codeErr } = await supabase.auth.exchangeCodeForSession(code);
+          if (codeErr) {
+            if (isMounted) {
+              setIsLinkInvalid(true);
+              setIsCheckingLink(false);
+            }
+            return;
+          }
+        } else {
+          // No recovery token or code in URL -> invalid/reopened link
+          if (isMounted) {
+            setIsLinkInvalid(true);
+            setIsCheckingLink(false);
+          }
+          return;
+        }
+
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) {
+          if (isMounted) {
+            setIsLinkInvalid(true);
+            setIsCheckingLink(false);
+          }
+          return;
+        }
+
+        if (isMounted) {
+          setIsLinkInvalid(false);
+          setIsCheckingLink(false);
+        }
+      } catch {
+        if (isMounted) {
+          setIsLinkInvalid(true);
+          setIsCheckingLink(false);
+        }
       }
     }
 
-    // Handle code query param
-    const searchParams = new URLSearchParams(window.location.search);
-    const code = searchParams.get("code");
-    if (code) {
-      supabase.auth.exchangeCodeForSession(code).catch((err) => {
-        console.warn("Code exchange notice:", err);
-      });
-    }
-
-    const errorDesc = searchParams.get("error_description");
-    if (errorDesc) {
-      setError(errorDesc.replace(/\+/g, " "));
-    }
+    validateRecoveryLink();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (isLoading || isLinkInvalid || isSuccess) return;
     setError(null);
 
     const validation = validatePassword(password);
@@ -75,14 +133,39 @@ export default function ResetPasswordPage() {
       });
 
       if (updateError) {
-        setError(updateError.message);
+        const msg = (updateError.message || "").toLowerCase();
+        if (
+          msg.includes("session") ||
+          msg.includes("expired") ||
+          msg.includes("token") ||
+          msg.includes("invalid")
+        ) {
+          setIsLinkInvalid(true);
+        } else {
+          setError(updateError.message);
+        }
         setIsLoading(false);
         return;
       }
 
+      // Clear recovery state & session, disable form, and redirect to login
       setIsSuccess(true);
+      try {
+        await supabase.auth.signOut();
+      } catch {}
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", "/reset-password");
+      }
+      setTimeout(() => {
+        router.replace("/login");
+      }, 2000);
     } catch (err: any) {
-      setError(err?.message || "Failed to reset password. Please try again.");
+      const msg = (err?.message || "").toLowerCase();
+      if (msg.includes("session") || msg.includes("expired") || msg.includes("token")) {
+        setIsLinkInvalid(true);
+      } else {
+        setError(err?.message || "Failed to reset password. Please try again.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -103,7 +186,29 @@ export default function ResetPasswordPage() {
         )}
       </div>
 
-      {!isSuccess ? (
+      {isCheckingLink ? (
+        <div className="flex-1 flex items-center justify-center">
+          <Loader2 className="w-8 h-8 text-[#1352bc] animate-spin" />
+        </div>
+      ) : isLinkInvalid ? (
+        <div className="flex-1 flex flex-col items-center justify-center text-center px-2">
+          <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mb-6">
+            <Lock className="w-8 h-8 text-red-600" />
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-3">
+            Reset Link Unavailable
+          </h1>
+          <p className="text-sm text-gray-600 max-w-sm mb-8">
+            {EXPIRED_LINK_MESSAGE}
+          </p>
+          <Link
+            href="/forgotPassword"
+            className="w-full max-w-xs py-3.5 rounded-full bg-[#1352bc] hover:bg-[#10449c] text-white font-semibold text-sm transition-colors text-center shadow-md"
+          >
+            Request New Reset Link
+          </Link>
+        </div>
+      ) : !isSuccess ? (
         <>
           {/* Centered Lock Icon */}
           <div className="mt-8 mb-6 flex justify-center">

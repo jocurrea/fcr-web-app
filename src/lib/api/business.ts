@@ -652,28 +652,15 @@ export async function updateBusinessDirectMessageSetting(
       return { success: false, error: "Company profile not found" };
     }
 
-    const { data: existingSettings } = await supabase
+    const { error } = await supabase
       .from("company_settings")
-      .select("id")
-      .eq("company_id", company.id)
-      .maybeSingle();
-
-    let error;
-    if (existingSettings) {
-      const { error: updateError } = await supabase
-        .from("company_settings")
-        .update({ allow_crew_direct_messages: allowDirectMessages })
-        .eq("company_id", company.id);
-      error = updateError;
-    } else {
-      const { error: insertError } = await supabase
-        .from("company_settings")
-        .insert({
+      .upsert(
+        {
           company_id: company.id,
           allow_crew_direct_messages: allowDirectMessages,
-        });
-      error = insertError;
-    }
+        },
+        { onConflict: "company_id" }
+      );
 
     if (error) {
       return { success: false, error: error.message };

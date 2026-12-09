@@ -16,6 +16,8 @@ import {
   Lock,
   Ban,
   Flag,
+  Paperclip,
+  FileText,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -30,6 +32,13 @@ import {
   ChatRequest,
 } from "@/lib/api/chat";
 import { MessageReceipt, MessageDeliveryStatus } from "@/components/chat/message-receipt";
+import { ChatAttachmentBubble } from "@/components/chat/chat-attachment-bubble";
+import {
+  sendChatAttachment,
+  validateChatAttachmentFile,
+  AttachmentUploadStage,
+  formatFileSize,
+} from "@/lib/api/chat-attachments";
 import { cn } from "@/lib/utils";
 
 export default function ConversationThreadPage() {
@@ -49,6 +58,10 @@ export default function ConversationThreadPage() {
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [inputText, setInputText] = useState("");
   const [sending, setSending] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadStage, setUploadStage] = useState<AttachmentUploadStage | null>(null);
+  const [uploadPercent, setUploadPercent] = useState<number>(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [actionInProgress, setActionInProgress] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
@@ -444,10 +457,23 @@ export default function ConversationThreadPage() {
     }
   };
 
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const check = validateChatAttachmentFile(file);
+    if (!check.valid) {
+      showToast(check.error || "Unsupported file.", "error");
+      e.target.value = "";
+      return;
+    }
+    setSelectedFile(file);
+    e.target.value = "";
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = inputText.trim();
-    if (!text || sending) return;
+    if ((!text && !selectedFile) || sending) return;
 
     if (isPending) {
       showToast("Cannot send additional messages while request is pending.", "error");
@@ -456,6 +482,40 @@ export default function ConversationThreadPage() {
 
     if (isDeclined) {
       showToast("This message request was declined.", "error");
+      return;
+    }
+
+    if (selectedFile) {
+      setSending(true);
+      setUploadStage("reserving");
+      setUploadPercent(0);
+      try {
+        const res = await sendChatAttachment({
+          conversationId,
+          file: selectedFile,
+          caption: text,
+          onProgress: (stage, pct) => {
+            setUploadStage(stage);
+            setUploadPercent(pct);
+          },
+        });
+        if (res.data) {
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === res.data!.id)) return prev;
+            return [...prev, res.data as unknown as ChatMessage];
+          });
+          setSelectedFile(null);
+          setInputText("");
+        } else {
+          showToast(res.error || "Failed to send attachment.", "error");
+        }
+      } catch (err: any) {
+        showToast(err?.message || "Failed to send attachment.", "error");
+      } finally {
+        setSending(false);
+        setUploadStage(null);
+        setUploadPercent(0);
+      }
       return;
     }
 
@@ -637,7 +697,18 @@ export default function ConversationThreadPage() {
                           : "bg-gray-100 text-gray-900 rounded-bl-xs"
                       )}
                     >
-                      {msg.body}
+                      {Array.isArray((msg as any).attachments) && (msg as any).attachments.length > 0 ? (
+                        <div className="flex flex-col gap-2">
+                          {(msg as any).attachments.map((att: any) => (
+                            <ChatAttachmentBubble key={att.id} attachment={att} isMine={isMe} />
+                          ))}
+                          {(msg as any).caption && (msg as any).caption.trim() ? (
+                            <p className="mt-1">{(msg as any).caption}</p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        msg.body
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 mt-1 px-1">
                       <span className="text-[10px] text-gray-400">
@@ -826,28 +897,69 @@ export default function ConversationThreadPage() {
             </div>
           ) : isAccepted ? (
             /* CASE 4: Active Chat Input */
-            <form onSubmit={handleSendMessage} className="flex items-center gap-2">
-              <input
-                type="text"
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder="Type a message..."
-                disabled={sending}
-                className="flex-1 bg-gray-50 border border-gray-200 rounded-2xl px-4 py-2.5 text-xs sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
-              />
-              <button
-                type="submit"
-                disabled={!inputText.trim() || sending}
-                className="w-10 h-10 rounded-2xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-40 text-white flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
-                title="Send message"
-              >
-                {sending ? (
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-              </button>
-            </form>
+            <div className="flex flex-col gap-2">
+              {selectedFile && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 bg-blue-50/70 border border-blue-200/80 rounded-xl text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span className="font-medium text-gray-800 truncate">{selectedFile.name}</span>
+                    <span className="text-gray-500 shrink-0">({formatFileSize(selectedFile.size)})</span>
+                  </div>
+                  {uploadStage ? (
+                    <span className="text-blue-600 font-semibold shrink-0 capitalize">
+                      {uploadStage === "uploading" ? `${uploadPercent}%` : `${uploadStage}...`}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFile(null)}
+                      className="text-gray-400 hover:text-red-500 p-0.5 cursor-pointer"
+                      title="Remove attachment"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+              <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={handleFileSelect}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={sending}
+                  className="w-10 h-10 rounded-2xl bg-gray-100 hover:bg-gray-200 disabled:opacity-40 text-gray-600 flex items-center justify-center transition cursor-pointer shrink-0"
+                  title="Attach image or PDF (max 10 MB)"
+                >
+                  <Paperclip className="w-4 h-4" />
+                </button>
+                <input
+                  type="text"
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  placeholder={selectedFile ? "Add a caption (optional)..." : "Type a message..."}
+                  disabled={sending}
+                  className="flex-1 bg-gray-50 border border-gray-200 rounded-2xl px-4 py-2.5 text-xs sm:text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+                />
+                <button
+                  type="submit"
+                  disabled={(!inputText.trim() && !selectedFile) || sending}
+                  className="w-10 h-10 rounded-2xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-40 text-white flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
+                  title="Send message"
+                >
+                  {sending ? (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                </button>
+              </form>
+            </div>
           ) : null}
         </div>
       </div>
