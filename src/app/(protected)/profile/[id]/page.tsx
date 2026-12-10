@@ -136,10 +136,10 @@ export default function PublicProfilePage() {
     setRequestError(null);
     try {
       const res = await initiateMessageRequest(profileId, messageRequestText.trim());
-      if (res.success && res.conversationId) {
+      if (res.success) {
         setIsMessageModalOpen(false);
         setMessageRequestText("");
-        router.push(`/messages/${res.conversationId}`);
+        router.push(res.conversationId ? `/messages/${res.conversationId}` : "/messages");
       } else {
         setRequestError(res.error || "Failed to send message request.");
       }
