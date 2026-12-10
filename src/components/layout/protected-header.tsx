@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Plus, User, Search, Users, Bot, LogOut, Mail, FileText, Lock, ShieldCheck, Ban, Trash2, FileDown, MessageSquare } from "lucide-react";
+import { Plus, User, Search, Users, Bot, LogOut, Mail, FileText, Lock, ShieldCheck, Ban, Trash2, FileDown, MessageCircle } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { NotificationsBell } from "./notifications-bell";
 import { useUserProfile } from "@/components/providers/user-profile-provider";
@@ -177,7 +177,7 @@ export function ProtectedHeader() {
         {/* Right side icons */}
         <div className="ml-auto flex items-center gap-4 relative" ref={dropdownRef}>
           <Link href="/messages" className="text-gray-600 hover:text-black transition-colors" title="Direct Messages">
-            <MessageSquare className="w-[23px] h-[23px]" />
+            <MessageCircle className="w-[23px] h-[23px]" />
           </Link>
           <NotificationsBell />
           <Link href="/new-post" className="text-gray-600 hover:text-black transition-colors">
@@ -305,7 +305,7 @@ export function ProtectedHeader() {
                   <Users className="w-[18px] h-[18px]" /> Frequencies
                 </Link>
                 <Link href="/messages" onClick={() => setIsDropdownOpen(false)} className="flex items-center gap-3 px-5 py-1.5 hover:bg-gray-100 text-gray-800 text-[15px] font-medium transition-colors">
-                  <MessageSquare className="w-[18px] h-[18px]" /> Messages
+                  <MessageCircle className="w-[18px] h-[18px]" /> Messages
                 </Link>
                 <Link href="/copilot" onClick={() => setIsDropdownOpen(false)} className="flex items-center gap-3 px-5 py-1.5 hover:bg-gray-100 text-gray-800 text-[15px] font-medium transition-colors">
                   <Bot className="w-[18px] h-[18px]" /> AI Copilot
@@ -337,7 +337,7 @@ export function ProtectedHeader() {
                   <Users className="w-5 h-5" /> Frequencies
                 </Link>
                 <Link href="/messages" onClick={() => setIsDropdownOpen(false)} className="flex items-center gap-3 px-4 py-2 hover:bg-gray-50 text-gray-700 text-[15px] font-medium mx-1 rounded-lg transition-colors">
-                  <MessageSquare className="w-5 h-5" /> Messages
+                  <MessageCircle className="w-5 h-5" /> Messages
                 </Link>
                 <Link href="/copilot" onClick={() => setIsDropdownOpen(false)} className="flex items-center gap-3 px-4 py-2 hover:bg-gray-50 text-gray-700 text-[15px] font-medium mx-1 rounded-lg transition-colors">
                   <Bot className="w-5 h-5" /> AI Copilot
