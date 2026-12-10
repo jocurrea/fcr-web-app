@@ -709,17 +709,6 @@ export default function ConversationThreadPage() {
               </span>
             ) : null}
 
-            {/* Quick Block action if not blocked and not in pending/declined */}
-            {otherUser && !isBlockedByMe && !isBlockedByOther && (
-              <button
-                type="button"
-                onClick={handleBlockUser}
-                className="w-8 h-8 rounded-full bg-gray-50 hover:bg-red-50 hover:text-red-600 text-gray-400 flex items-center justify-center transition cursor-pointer"
-                title="Block User"
-              >
-                <Ban className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
         </div>
 
