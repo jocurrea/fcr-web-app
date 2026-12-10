@@ -3,13 +3,32 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CheckCircle2 } from "lucide-react";
+import { supabase } from "@/lib/supabase";
 
 export default function WelcomePage() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    if (typeof window === "undefined") return;
+
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams((window.location.hash || "").replace(/^#/, ""));
+
+    const code = searchParams.get("code");
+    const type = searchParams.get("type") || hashParams.get("type");
+    const accessToken = hashParams.get("access_token");
+    const hasError = searchParams.get("error") || hashParams.get("error");
+
+    if (!hasError && (code || (accessToken && (type === "signup" || type === "email")) || searchParams.get("verified") === "true")) {
+      if (code) {
+        supabase.auth.exchangeCodeForSession(code).catch(() => {});
+      }
+      setEmailVerified(true);
+    }
   }, []);
 
   if (!mounted) {
@@ -26,6 +45,24 @@ export default function WelcomePage() {
       
       {/* Central Content Block */}
       <div className="w-full flex flex-col items-center mt-[-20px]">
+        {emailVerified && (
+          <div className="w-[640px] max-w-[95vw] mb-8 px-4">
+            <div className="flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-3.5 rounded-2xl shadow-xs">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <p className="text-sm font-medium">
+                  Your email has been verified! You can now log in to your account.
+                </p>
+              </div>
+              <Link
+                href="/login"
+                className="text-xs font-bold text-emerald-700 hover:text-emerald-900 underline shrink-0"
+              >
+                Log in
+              </Link>
+            </div>
+          </div>
+        )}
         
         {/* Logo */}
         <img 
