@@ -18,6 +18,7 @@ import {
   Flag,
   Paperclip,
   FileText,
+  MoreHorizontal,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -62,6 +63,7 @@ export default function ConversationThreadPage() {
   const [uploadStage, setUploadStage] = useState<AttachmentUploadStage | null>(null);
   const [uploadPercent, setUploadPercent] = useState<number>(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
   const [actionInProgress, setActionInProgress] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
@@ -616,6 +618,66 @@ export default function ConversationThreadPage() {
               </Link>
             )}
           </div>
+
+          {otherUser && (
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowOptionsMenu((prev) => !prev)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-700 transition cursor-pointer"
+                title="Conversation options"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+
+              {showOptionsMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowOptionsMenu(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-2xl shadow-lg border border-gray-100 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="px-3.5 py-1.5 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
+                      Conversation options
+                    </div>
+                    <Link
+                      href={`/profile/${otherUser.id}`}
+                      onClick={() => setShowOptionsMenu(false)}
+                      className="flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-gray-800 hover:bg-gray-50 transition"
+                    >
+                      <User className="w-4 h-4 text-gray-500" />
+                      <span>View profile</span>
+                    </Link>
+                    {!isBlockedByMe ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOptionsMenu(false);
+                          handleBlockUser();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-red-600 hover:bg-red-50 transition cursor-pointer text-left"
+                      >
+                        <Ban className="w-4 h-4" />
+                        <span>Block user</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOptionsMenu(false);
+                          handleUnblockUser();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-blue-600 hover:bg-blue-50 transition cursor-pointer text-left"
+                      >
+                        <Ban className="w-4 h-4" />
+                        <span>Unblock user</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Status Badge & Header Controls */}
           <div className="flex items-center gap-2 shrink-0">
